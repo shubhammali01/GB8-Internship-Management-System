@@ -1,0 +1,158 @@
+/* Responsive Layout & Mobile Styles */
+
+@media (max-width: 1024px) {
+  .portal-sidebar {
+    transform: translateX(-100%);
+  }
+
+  .portal-sidebar.mobile-open {
+    transform: translateX(0);
+  }
+
+  .portal-main {
+    margin-left: 0;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 36px;
+  }
+
+  .workflow-steps-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .auth-split-page {
+    grid-template-columns: 1fr;
+  }
+
+  .auth-brand-side {
+    display: none;
+  }
+
+  .sidebar-close-btn {
+    display: flex;
+  }
+}
+
+@media (max-width: 768px) {
+  .navbar-capsule {
+    height: 56px;
+    padding: 0 16px;
+  }
+
+  .nav-links {
+    display: none;
+  }
+
+  .nav-actions {
+    display: none;
+  }
+
+  .nav-mobile-toggle {
+    display: flex;
+  }
+
+  .hero-section {
+    padding-top: 110px;
+    padding-bottom: 50px;
+  }
+
+  .hero-title {
+    font-size: 2.25rem;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+
+  .portal-content {
+    padding: 20px 16px;
+  }
+
+  .portal-topbar {
+    padding: 0 16px;
+  }
+
+  .preview-body {
+    grid-template-columns: 1fr;
+  }
+
+  .kpi-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .workflow-steps-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .dark-cta-section {
+    margin: 40px 16px;
+    padding: 60px 20px;
+    border-radius: 20px;
+  }
+
+  .dark-cta-title {
+    font-size: 2rem;
+  }
+
+  .footer-grid {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  .auth-form-side {
+    padding: 40px 20px;
+  }
+
+  .table-wrapper {
+    overflow-x: auto;
+  }
+
+  .data-table {
+    min-width: 600px;
+  }
+}
+
+@media (max-width: 480px) {
+  .hero-cta-group {
+    flex-direction: column;
+    width: 100%;
+  }
+
+  .btn-hero-primary, .btn-hero-secondary {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .stat-num {
+    font-size: 2.25rem;
+  }
+
+  .demo-buttons-row {
+    grid-template-columns: 1fr;
+  }
+
+  .certificate-frame {
+    padding: 30px 16px;
+    border-width: 6px;
+  }
+
+  .cert-main-title {
+    font-size: 1.5rem;
+  }
+
+  .cert-student-name {
+    font-size: 1.35rem;
+    padding: 0 10px 4px;
+  }
+}
