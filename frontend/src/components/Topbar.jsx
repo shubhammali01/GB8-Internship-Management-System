@@ -2,6 +2,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import NotificationPanel from './NotificationPanel';
+import { getUploadUrl } from '../services/api';
 import { api } from '../services/api';
 import Icon from './Icons';
 
@@ -71,9 +72,9 @@ export default function Topbar({ title, onMenuToggle }) {
   let settingsLink = `/${role}/settings`;
 
   if (role === 'student' && user?.student?.profile_photo) {
-    avatarUrl = `/api/uploads/profile/${user.student.profile_photo}`;
+    avatarUrl = getUploadUrl('profile', user.student.profile_photo);
   } else if (role === 'company' && user?.company?.logo) {
-    avatarUrl = `/api/uploads/logos/${user.company.logo}`;
+    avatarUrl = getUploadUrl('logos', user.company.logo);
   } else if (role === 'admin') {
     profileLink = '/admin/dashboard';
   }

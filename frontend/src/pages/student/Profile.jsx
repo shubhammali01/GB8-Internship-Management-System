@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { api } from '../../services/api';
+import { api, getUploadUrl } from '../../services/api';
 import Toast from '../../components/Toast';
 import Icon from '../../components/Icons';
 import { useAuth } from '../../context/AuthContext';
@@ -145,7 +145,7 @@ export default function StudentProfile() {
             <div style={{ width: '100px', height: '100px', borderRadius: '50%', margin: '0 auto 16px', background: 'var(--color-accent)', color: '#FFFFFF', fontSize: '2.5rem', fontWeight: 700, display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden', border: '2px solid var(--color-border)' }}>
               {student.profile_photo ? (
                 <img
-                  src={`/api/uploads/profile/${student.profile_photo}`}
+                  src={getUploadUrl('profile', student.profile_photo)}
                   alt="Avatar"
                   style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                 />
@@ -181,7 +181,7 @@ export default function StudentProfile() {
                   Current Document: <strong>{student.resume}</strong>
                 </p>
                 <a
-                  href={`/api/uploads/resumes/${student.resume}`}
+                  href={getUploadUrl('resumes', student.resume)}
                   target="_blank"
                   rel="noreferrer"
                   className="btn btn-secondary btn-sm"

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { api } from '../../services/api';
+import { api, getUploadUrl } from '../../services/api';
 import Toast from '../../components/Toast';
 import { useAuth } from '../../context/AuthContext';
 
@@ -95,7 +95,7 @@ export default function CompanyProfile() {
 
   const company = profile.company || {};
   const logoUrl = company.logo
-    ? `/api/uploads/logos/${company.logo}`
+    ? getUploadUrl('logos', company.logo)
     : `/companies/${(company.company_name || 'technova').toLowerCase().split(' ')[0]}.svg`;
 
   return (

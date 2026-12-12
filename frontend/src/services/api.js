@@ -1,4 +1,9 @@
-const API_BASE = '/api';
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').trim().replace(/\/$/, '');
+const API_BASE = `${API_ORIGIN}/api`;
+
+export function getUploadUrl(folder, filename) {
+  return `${API_BASE}/uploads/${folder}/${filename}`;
+}
 let csrfTokenMemory = '';
 
 function getCookie(name) {
@@ -93,6 +98,7 @@ export const api = {
     return request(`/internships${query ? `?${query}` : ''}`);
   },
   getInternshipDetail: (id) => request(`/internships/${id}`),
+  getExternalInternshipDetail: (id) => request(`/external-internships/${id}`),
   sendContact: (payload) => request('/public/contact', { method: 'POST', body: payload }),
 
   // Student
@@ -147,6 +153,17 @@ export const api = {
   overrideApplicationStatus: (appId, payload) => request(`/admin/applications/${appId}/override`, { method: 'POST', body: payload }),
   getAdminReports: () => request('/admin/reports'),
   updateAdminSettings: (payload) => request('/admin/settings', { method: 'POST', body: payload }),
+  getAdminExternalInternships: (params = {}) => {
+    const query = new URLSearchParams(params).toString();
+    return request(`/admin/external-internships${query ? `?${query}` : ''}`);
+  },
+  importExternalInternships: (payload = {}) => request('/admin/external-internships/import', { method: 'POST', body: payload }),
+  updateAdminExternalInternship: (id, payload) => request(`/admin/external-internships/${id}`, { method: 'PUT', body: payload }),
+  approveExternalInternship: (id) => request(`/admin/external-internships/${id}/approve`, { method: 'POST' }),
+  rejectExternalInternship: (id) => request(`/admin/external-internships/${id}/reject`, { method: 'POST' }),
+  setExternalListingStatus: (id, payload) => request(`/admin/external-internships/${id}/status`, { method: 'POST', body: payload }),
+  refreshExternalInternship: (id) => request(`/admin/external-internships/${id}/refresh`, { method: 'POST' }),
+  deleteExternalInternship: (id) => request(`/admin/external-internships/${id}`, { method: 'DELETE' }),
 
   // Notifications
   getNotifications: () => request('/notifications'),

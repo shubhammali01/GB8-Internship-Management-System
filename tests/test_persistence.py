@@ -58,6 +58,10 @@ class TestGB8DataPersistence(unittest.TestCase):
         os.makedirs(cls.test_storage_dir, exist_ok=True)
 
         # Override Config paths to use isolated test environment
+        cls.prev_use_mysql = os.environ.get('USE_MYSQL')
+        cls.prev_db_url = Config.DATABASE_URL
+        cls.prev_sqlite_path = Config.SQLITE_PATH
+        os.environ['USE_MYSQL'] = '0'
         Config.SQLITE_PATH = cls.test_db_path
         Config.DATABASE_URL = f"sqlite:///{cls.test_db_path}"
         Config.STORAGE_DIR = cls.test_storage_dir
@@ -74,6 +78,7 @@ class TestGB8DataPersistence(unittest.TestCase):
         os.makedirs(Config.BACKUPS_FOLDER, exist_ok=True)
 
         # Seed isolated test database
+        detect_engine(force_refresh=True)
         seed_sqlite(cls.test_db_path, force=True)
         apply_sqlite_migrations(sqlite3.connect(cls.test_db_path))
 
@@ -86,6 +91,13 @@ class TestGB8DataPersistence(unittest.TestCase):
 
     @classmethod
     def tearDownClass(cls):
+        Config.DATABASE_URL = cls.prev_db_url
+        Config.SQLITE_PATH = cls.prev_sqlite_path
+        if cls.prev_use_mysql is None:
+            os.environ.pop('USE_MYSQL', None)
+        else:
+            os.environ['USE_MYSQL'] = cls.prev_use_mysql
+        detect_engine(force_refresh=True)
         # Remove temporary test directory
         if os.path.exists(cls.test_dir):
             shutil.rmtree(cls.test_dir, ignore_errors=True)

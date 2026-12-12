@@ -33,6 +33,7 @@ const ROLE_TITLES = {
       ['students', 'Manage Registered Students'],
       ['companies', 'Manage Registered Companies'],
       ['internships', 'Internship Listings Oversight'],
+      ['external-internships', 'External Opportunities Management'],
       ['applications', 'Global Applications Audit'],
       ['reports', 'Institutional Analytics & Reports'],
       ['settings', 'Administrator System Settings'],

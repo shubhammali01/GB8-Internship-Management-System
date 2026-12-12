@@ -1,11 +1,20 @@
 from flask import Blueprint, request, jsonify, session
 import datetime
+import os
+from config import Config
 from backend.database.db import query_db, execute_db, insert_db, transaction
 from backend.utils.auth import role_required
 from backend.utils.validation import is_valid_email
 from backend.services.auth_service import change_user_password
 from backend.services.notification_service import create_notification
 from backend.services.certificate_service import issue_certificate
+from backend.services.external_importer import (
+    expire_outdated_external_listings,
+    fetch_and_verify_swayam_listing,
+    import_external_records,
+    refresh_single_external_listing,
+    sync_all_external_listings
+)
 
 admin_bp = Blueprint('admin', __name__, url_prefix='/api/admin')
 
@@ -318,3 +327,232 @@ def settings():
             return jsonify({'error': 'Password Error', 'message': error}), 400
 
     return jsonify({'message': 'Administrator settings saved successfully.'})
+
+
+@admin_bp.route('/external-internships', methods=['GET'])
+@role_required('admin')
+def list_external_internships():
+    """List imported external opportunities and import history logs."""
+    expire_outdated_external_listings()
+    approval_filter = request.args.get('approval_status', '').strip()
+    listing_filter = request.args.get('listing_status', '').strip()
+
+    sql = "SELECT * FROM external_internships WHERE 1=1"
+    params = []
+    if approval_filter in ('pending', 'approved', 'rejected'):
+        sql += " AND admin_approval_status = %s"
+        params.append(approval_filter)
+    if listing_filter in ('active', 'expired', 'closed', 'unavailable'):
+        sql += " AND listing_status = %s"
+        params.append(listing_filter)
+    sql += " ORDER BY created_at DESC, id DESC"
+
+    listings = query_db(sql, params)
+    import_logs = query_db("SELECT * FROM external_import_logs ORDER BY created_at DESC LIMIT 15")
+
+    counts = query_db("""
+        SELECT COUNT(*) as total_imported,
+               COALESCE(SUM(CASE WHEN admin_approval_status = 'approved' AND listing_status = 'active' THEN 1 ELSE 0 END), 0) as verified_count,
+               COALESCE(SUM(CASE WHEN admin_approval_status = 'pending' THEN 1 ELSE 0 END), 0) as pending_count,
+               COALESCE(SUM(CASE WHEN listing_status = 'expired' THEN 1 ELSE 0 END), 0) as expired_count,
+               COALESCE(SUM(CASE WHEN admin_approval_status = 'rejected' THEN 1 ELSE 0 END), 0) as rejected_count,
+               COALESCE(SUM(CASE WHEN listing_status = 'unavailable' THEN 1 ELSE 0 END), 0) as unavailable_count
+        FROM external_internships
+    """, one=True)
+    failed_logs = query_db("SELECT COUNT(*) as c FROM external_import_logs WHERE status = 'failed'", one=True)['c']
+    last_sync = query_db(
+        "SELECT created_at FROM external_import_logs WHERE status IN ('success', 'partial') ORDER BY created_at DESC LIMIT 1",
+        one=True
+    )
+    source_counts = query_db(
+        "SELECT source_platform, source_type, COUNT(*) as count FROM external_internships GROUP BY source_platform, source_type"
+    )
+
+    return jsonify({
+        'external_internships': listings,
+        'import_logs': import_logs,
+        'summary': {
+            **counts,
+            'failed_imports': failed_logs,
+            'last_successful_sync': last_sync['created_at'] if last_sync else None,
+            'source_counts': source_counts
+        }
+    })
+
+
+@admin_bp.route('/external-internships/import', methods=['POST'])
+@role_required('admin')
+def trigger_external_import():
+    """Import a single official URL or run rate-limited full synchronization."""
+    data = request.get_json() or {}
+    single_url = (data.get('url') or '').strip()
+
+    if single_url:
+        extracted, err = fetch_and_verify_swayam_listing(single_url)
+        if err:
+            return jsonify({'error': 'Extraction Failed', 'message': err}), 400
+        res = import_external_records(
+            [extracted],
+            source_platform=extracted['source_platform'],
+            import_mode='single_url',
+            triggered_by=session.get('user_id'),
+            default_approval='pending'
+        )
+        return jsonify({
+            'message': f"Extracted & staged \"{extracted['internship_title']}\" ({res['inserted']} inserted, {res['updated']} updated).",
+            'result': res
+        })
+
+    json_path = os.path.join(Config.BASE_DIR, 'backend', 'database', 'swayam_plus_curated.json')
+    try:
+        res, err = sync_all_external_listings(
+            json_path,
+            triggered_by=session.get('user_id'),
+            cooldown_seconds=20
+        )
+        if err:
+            return jsonify({'error': 'Rate Limited', 'message': err}), 429
+        return jsonify({
+            'message': f"Sync completed: {res['inserted']} inserted, {res['updated']} updated, {res.get('expired_marked', 0)} expired.",
+            'result': res
+        })
+    except Exception as e:
+        return jsonify({'error': 'Import Error', 'message': str(e)}), 500
+
+
+@admin_bp.route('/external-internships/<int:ext_id>', methods=['PUT'])
+@role_required('admin')
+def update_external_internship(ext_id):
+    """Edit extracted fields on an external internship listing."""
+    existing = query_db("SELECT * FROM external_internships WHERE id = %s", (ext_id,), one=True)
+    if not existing:
+        return jsonify({'error': 'Not Found', 'message': 'External listing not found.'}), 404
+
+    data = request.get_json() or {}
+    openings_val = data.get('openings', existing['openings'])
+    if openings_val in ('', None):
+        openings_val = None
+    else:
+        try:
+            openings_val = int(openings_val)
+            if openings_val < 0:
+                raise ValueError()
+        except (TypeError, ValueError):
+            return jsonify({'error': 'Validation Error', 'message': 'Openings must be a non-negative integer.'}), 400
+
+    weekly_hours_val = data.get('weekly_hours', existing['weekly_hours'])
+    if weekly_hours_val in ('', None):
+        weekly_hours_val = None
+    else:
+        try:
+            weekly_hours_val = int(weekly_hours_val)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'Validation Error', 'message': 'Weekly hours must be an integer.'}), 400
+
+    deadline_val = data.get('application_deadline', existing['application_deadline']) or None
+    listing_status = data.get('listing_status', existing['listing_status'])
+    if listing_status not in ('active', 'expired', 'closed'):
+        listing_status = existing['listing_status']
+
+    execute_db("""
+        UPDATE external_internships
+        SET employer_name = %s,
+            internship_title = %s,
+            category = %s,
+            description = %s,
+            responsibilities = %s,
+            requirements = %s,
+            skills = %s,
+            location = %s,
+            state = %s,
+            city = %s,
+            work_mode = %s,
+            stipend_type = %s,
+            stipend_display = %s,
+            duration = %s,
+            weekly_hours = %s,
+            openings = %s,
+            application_deadline = %s,
+            official_apply_url = %s,
+            listing_status = %s
+        WHERE id = %s
+    """, (
+        (data.get('employer_name') or existing['employer_name']).strip(),
+        (data.get('internship_title') or existing['internship_title']).strip(),
+        (data.get('category') or existing['category']).strip(),
+        data.get('description', existing['description']),
+        data.get('responsibilities', existing['responsibilities']),
+        data.get('requirements', existing['requirements']),
+        data.get('skills', existing['skills']),
+        data.get('location', existing['location']),
+        data.get('state', existing['state']),
+        data.get('city', existing['city']),
+        data.get('work_mode', existing['work_mode']),
+        data.get('stipend_type', existing['stipend_type']),
+        data.get('stipend_display', existing['stipend_display']),
+        data.get('duration', existing['duration']),
+        weekly_hours_val,
+        openings_val,
+        deadline_val,
+        (data.get('official_apply_url') or existing['official_apply_url']).strip(),
+        listing_status,
+        ext_id
+    ))
+    updated = query_db("SELECT * FROM external_internships WHERE id = %s", (ext_id,), one=True)
+    return jsonify({'message': 'External internship updated successfully.', 'listing': updated})
+
+
+@admin_bp.route('/external-internships/<int:ext_id>/approve', methods=['POST'])
+@role_required('admin')
+def approve_external_internship(ext_id):
+    existing = query_db("SELECT id FROM external_internships WHERE id = %s", (ext_id,), one=True)
+    if not existing:
+        return jsonify({'error': 'Not Found', 'message': 'External listing not found.'}), 404
+    execute_db("UPDATE external_internships SET admin_approval_status = 'approved' WHERE id = %s", (ext_id,))
+    return jsonify({'message': 'External listing approved for public discovery.'})
+
+
+@admin_bp.route('/external-internships/<int:ext_id>/reject', methods=['POST'])
+@role_required('admin')
+def reject_external_internship(ext_id):
+    existing = query_db("SELECT id FROM external_internships WHERE id = %s", (ext_id,), one=True)
+    if not existing:
+        return jsonify({'error': 'Not Found', 'message': 'External listing not found.'}), 404
+    execute_db("UPDATE external_internships SET admin_approval_status = 'rejected' WHERE id = %s", (ext_id,))
+    return jsonify({'message': 'External listing rejected.'})
+
+
+@admin_bp.route('/external-internships/<int:ext_id>/status', methods=['POST'])
+@role_required('admin')
+def set_external_listing_status(ext_id):
+    existing = query_db("SELECT id FROM external_internships WHERE id = %s", (ext_id,), one=True)
+    if not existing:
+        return jsonify({'error': 'Not Found', 'message': 'External listing not found.'}), 404
+    data = request.get_json() or {}
+    new_status = data.get('listing_status', '')
+    if new_status not in ('active', 'closed', 'expired', 'unavailable'):
+        return jsonify({'error': 'Validation Error', 'message': 'Invalid listing status.'}), 400
+    execute_db("UPDATE external_internships SET listing_status = %s WHERE id = %s", (new_status, ext_id))
+    return jsonify({'message': f'External listing marked as {new_status}.'})
+
+
+@admin_bp.route('/external-internships/<int:ext_id>', methods=['DELETE'])
+@role_required('admin')
+def delete_external_internship(ext_id):
+    existing = query_db("SELECT id FROM external_internships WHERE id = %s", (ext_id,), one=True)
+    if not existing:
+        return jsonify({'error': 'Not Found', 'message': 'External listing not found.'}), 404
+    execute_db("DELETE FROM external_internships WHERE id = %s", (ext_id,))
+    return jsonify({'message': 'External listing removed.'})
+
+
+@admin_bp.route('/external-internships/<int:ext_id>/refresh', methods=['POST'])
+@role_required('admin')
+def refresh_external_internship(ext_id):
+    res, err = refresh_single_external_listing(ext_id, triggered_by=session.get('user_id'))
+    if err:
+        return jsonify({'error': 'Verification Failed', 'message': err}), 400
+    return jsonify({
+        'message': 'Source verification refreshed successfully.',
+        'listing': res['listing']
+    })

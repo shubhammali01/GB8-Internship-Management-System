@@ -35,6 +35,7 @@ export default function Sidebar({ role, isOpen, onClose }) {
       { label: 'Students Roster', path: '/admin/students', icon: 'graduation-cap' },
       { label: 'Employers Roster', path: '/admin/companies', icon: 'building' },
       { label: 'Internships Oversight', path: '/admin/internships', icon: 'briefcase' },
+      { label: 'External Listings', path: '/admin/external-internships', icon: 'external-link' },
       { label: 'Application Audits', path: '/admin/applications', icon: 'file-text' },
       { label: 'Analytical Reports', path: '/admin/reports', icon: 'trending-up' },
       { label: 'System Settings', path: '/admin/settings', icon: 'settings' },

@@ -30,25 +30,26 @@ def detect_engine(force_refresh=False):
     if _DB_ENGINE is not None and not force_refresh:
         return _DB_ENGINE
 
-    # Check DATABASE_URL first (explicit override, e.g. for isolated tests)
-    db_url = getattr(Config, 'DATABASE_URL', '') or ''
-    if db_url.startswith('sqlite:'):
-        _DB_ENGINE = 'sqlite'
-        return _DB_ENGINE
-    elif db_url.startswith('postgres:') or db_url.startswith('postgresql:'):
-        _DB_ENGINE = 'postgres'
-        return _DB_ENGINE
-    elif db_url.startswith('mysql:'):
-        _DB_ENGINE = 'mysql'
-        return _DB_ENGINE
-
-    # When USE_MYSQL=1, MySQL is mandatory — never silently fall back to SQLite
+    # When USE_MYSQL=1, MySQL is mandatory — DATABASE_URL must not override it,
+    # and SQLite is never silently selected as a fallback.
     use_mysql = os.environ.get('USE_MYSQL', '0').lower() in ('1', 'true', 'yes')
     if use_mysql:
         _DB_ENGINE = 'mysql'
         return _DB_ENGINE
 
-    # SQLite is only used when explicitly configured or for local dev when USE_MYSQL=0
+    # Check DATABASE_URL for explicit non-MySQL overrides (e.g. isolated SQLite tests)
+    db_url = getattr(Config, 'DATABASE_URL', '') or ''
+    if db_url.startswith('mysql:'):
+        _DB_ENGINE = 'mysql'
+        return _DB_ENGINE
+    elif db_url.startswith('postgres:') or db_url.startswith('postgresql:'):
+        _DB_ENGINE = 'postgres'
+        return _DB_ENGINE
+    elif db_url.startswith('sqlite:'):
+        _DB_ENGINE = 'sqlite'
+        return _DB_ENGINE
+
+    # SQLite is only used for local dev/test when USE_MYSQL=0
     _DB_ENGINE = 'sqlite'
     return _DB_ENGINE
 

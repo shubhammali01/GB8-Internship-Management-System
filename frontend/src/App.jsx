@@ -43,6 +43,7 @@ import AdminDashboard from './pages/admin/Dashboard';
 import AdminStudents from './pages/admin/Students';
 import AdminCompanies from './pages/admin/Companies';
 import AdminInternships from './pages/admin/Internships';
+import AdminExternalInternships from './pages/admin/ExternalInternships';
 import AdminApplications from './pages/admin/Applications';
 import AdminReports from './pages/admin/Reports';
 import AdminSettings from './pages/admin/Settings';
@@ -64,6 +65,7 @@ export default function App() {
           <Route element={<PublicLayout />}>
             <Route path="/" element={<Home />} />
             <Route path="/internships" element={<Internships />} />
+            <Route path="/internships/external/:id" element={<InternshipDetail />} />
             <Route path="/internships/:id" element={<InternshipDetail />} />
             <Route path="/about" element={<About />} />
             <Route path="/contact" element={<Contact />} />
@@ -107,6 +109,7 @@ export default function App() {
               <Route path="/admin/students" element={<AdminStudents />} />
               <Route path="/admin/companies" element={<AdminCompanies />} />
               <Route path="/admin/internships" element={<AdminInternships />} />
+              <Route path="/admin/external-internships" element={<AdminExternalInternships />} />
               <Route path="/admin/applications" element={<AdminApplications />} />
               <Route path="/admin/reports" element={<AdminReports />} />
               <Route path="/admin/settings" element={<AdminSettings />} />

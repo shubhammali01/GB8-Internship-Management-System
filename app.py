@@ -18,5 +18,7 @@ if backend_dir not in sys.path:
 from backend.app import app
 
 if __name__ == '__main__':
-    print("Starting GB8 Internship Management System Web API on http://127.0.0.1:5000")
-    app.run(debug=False, host='127.0.0.1', port=5000)
+    port = int(os.environ.get('PORT', 5000))
+    host = os.environ.get('HOST', '0.0.0.0' if 'PORT' in os.environ else '127.0.0.1')
+    print(f"Starting GB8 Internship Management System Web API on http://{host}:{port}")
+    app.run(debug=False, host=host, port=port)

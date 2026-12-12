@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { api } from '../../services/api';
+import { api, getUploadUrl } from '../../services/api';
 import Badge from '../../components/Badge';
 import Modal from '../../components/Modal';
 import Toast from '../../components/Toast';
@@ -173,7 +173,7 @@ export default function CompanyApplications() {
                     <td>
                       {app.resume ? (
                         <a
-                          href={`/api/uploads/resumes/${app.resume}`}
+                          href={getUploadUrl('resumes', app.resume)}
                           target="_blank"
                           rel="noreferrer"
                           className="btn btn-secondary btn-sm"

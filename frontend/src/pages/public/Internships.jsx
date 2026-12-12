@@ -11,12 +11,25 @@ import { useAuth } from '../../context/AuthContext';
 export default function Internships() {
   const [internships, setInternships] = useState([]);
   const [locations, setLocations] = useState([]);
+  const [states, setStates] = useState([]);
+  const [cities, setCities] = useState([]);
   const [loading, setLoading] = useState(true);
 
   // Filters
   const [keyword, setKeyword] = useState('');
   const [category, setCategory] = useState('All');
   const [selectedLocation, setSelectedLocation] = useState('');
+  const [workMode, setWorkMode] = useState('');
+  const [stipendType, setStipendType] = useState('');
+  const [selectedState, setSelectedState] = useState('');
+  const [selectedCity, setSelectedCity] = useState('');
+  const [skillsFilter, setSkillsFilter] = useState('');
+  const [sourceType, setSourceType] = useState('all');
+  const [sourceSector, setSourceSector] = useState('');
+  const [sortBy, setSortBy] = useState('latest');
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalCount, setTotalCount] = useState(0);
   const [duration, setDuration] = useState('');
 
   // Modal & Apply
@@ -37,17 +50,31 @@ export default function Internships() {
       if (keyword) params.q = keyword;
       if (category && category !== 'All') params.category = category;
       if (selectedLocation) params.location = selectedLocation;
+      if (workMode) params.work_mode = workMode;
+      if (stipendType) params.stipend_type = stipendType;
+      if (selectedState) params.state = selectedState;
+      if (selectedCity) params.city = selectedCity;
+      if (skillsFilter) params.skills = skillsFilter;
+      if (sourceType && sourceType !== 'all') params.source_type = sourceType;
+      if (sourceSector) params.source_sector = sourceSector;
+      if (sortBy) params.sort = sortBy;
+      params.page = page;
+      params.per_page = 9;
       if (duration) params.duration = duration;
 
       const data = await api.getInternships(params);
       setInternships(data.internships || []);
+      setTotalPages(data.total_pages || 1);
+      setTotalCount(data.total ?? (data.internships || []).length);
       if (data.locations) setLocations(data.locations);
+      if (data.states) setStates(data.states);
+      if (data.cities) setCities(data.cities);
     } catch {
       setToast({ message: 'Failed to load internships.', type: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [keyword, category, selectedLocation, duration]);
+  }, [keyword, category, selectedLocation, workMode, stipendType, selectedState, selectedCity, skillsFilter, sourceType, sourceSector, sortBy, page, duration]);
 
   useEffect(() => {
     fetchListings();
@@ -91,6 +118,15 @@ export default function Internships() {
     setKeyword('');
     setCategory('All');
     setSelectedLocation('');
+    setWorkMode('');
+    setStipendType('');
+    setSelectedState('');
+    setSelectedCity('');
+    setSkillsFilter('');
+    setSourceType('all');
+    setSourceSector('');
+    setSortBy('latest');
+    setPage(1);
     setDuration('');
   };
 
@@ -139,24 +175,117 @@ export default function Internships() {
             </select>
 
             <select
+              value={workMode}
+              onChange={(e) => setWorkMode(e.target.value)}
+              className="form-select"
+              aria-label="Filter by work mode"
+            >
+              <option value="">All Work Modes</option>
+              <option value="Remote">Remote</option>
+              <option value="Hybrid">Hybrid</option>
+              <option value="On-site">On-site</option>
+            </select>
+
+            <select
+              value={stipendType}
+              onChange={(e) => setStipendType(e.target.value)}
+              className="form-select"
+              aria-label="Filter by stipend type"
+            >
+              <option value="">Paid &amp; Unpaid</option>
+              <option value="Paid">Paid</option>
+              <option value="Unpaid">Unpaid</option>
+            </select>
+
+            <select
               value={selectedLocation}
               onChange={(e) => setSelectedLocation(e.target.value)}
               className="form-select"
+              aria-label="Filter by location"
             >
-              <option value="">All Locations</option>
+              <option value="">All India (Locations)</option>
               {locations.map(loc => (
                 <option key={loc} value={loc}>{loc}</option>
               ))}
             </select>
 
             <select
+              value={selectedState}
+              onChange={(e) => setSelectedState(e.target.value)}
+              className="form-select"
+              aria-label="Filter by state"
+            >
+              <option value="">All States</option>
+              {states.map(st => (
+                <option key={st} value={st}>{st}</option>
+              ))}
+            </select>
+
+            <select
+              value={selectedCity}
+              onChange={(e) => setSelectedCity(e.target.value)}
+              className="form-select"
+              aria-label="Filter by city"
+            >
+              <option value="">All Cities</option>
+              {cities.map(ct => (
+                <option key={ct} value={ct}>{ct}</option>
+              ))}
+            </select>
+
+            <input
+              type="text"
+              value={skillsFilter}
+              onChange={(e) => setSkillsFilter(e.target.value)}
+              placeholder="Filter by skill (e.g. Python, React)"
+              className="form-input"
+              aria-label="Filter by skill"
+            />
+
+            <select
+              value={sourceType}
+              onChange={(e) => { setSourceType(e.target.value); setPage(1); }}
+              className="form-select"
+              aria-label="Filter by source"
+            >
+              <option value="all">All Sources</option>
+              <option value="external">External Verified (SWAYAM Plus)</option>
+              <option value="internal">GB8 Partner Companies</option>
+            </select>
+
+            <select
+              value={sourceSector}
+              onChange={(e) => { setSourceSector(e.target.value); setPage(1); }}
+              className="form-select"
+              aria-label="Filter by government or private"
+            >
+              <option value="">Government &amp; Private</option>
+              <option value="Government">Government / Official</option>
+              <option value="Private">Private Companies</option>
+            </select>
+
+            <select
+              value={sortBy}
+              onChange={(e) => { setSortBy(e.target.value); setPage(1); }}
+              className="form-select"
+              aria-label="Sort opportunities"
+            >
+              <option value="latest">Sort: Latest</option>
+              <option value="deadline">Sort: Earliest Deadline</option>
+              <option value="stipend_high">Sort: Highest Stipend</option>
+            </select>
+
+            <select
               value={duration}
               onChange={(e) => setDuration(e.target.value)}
               className="form-select"
+              aria-label="Filter by duration"
             >
               <option value="">Any Duration</option>
               <option value="3 Months">3 Months</option>
+              <option value="4 Months">4 Months</option>
               <option value="6 Months">6 Months</option>
+              <option value="12 Months">12 Months</option>
             </select>
 
             <button type="submit" className="btn btn-dark btn-md" style={{ width: '100%' }}>
@@ -177,15 +306,43 @@ export default function Internships() {
             onAction={handleResetFilters}
           />
         ) : (
-          <div className="internships-grid">
-            {internships.map(internship => (
-              <InternshipCard
-                key={internship.id}
-                internship={internship}
-                onApply={handleApplyClick}
-              />
-            ))}
-          </div>
+          <>
+            <div style={{ marginBottom: '16px', fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>
+              Showing <strong>{internships.length}</strong> of <strong>{totalCount}</strong> verified opportunities
+            </div>
+            <div className="internships-grid">
+              {internships.map(internship => (
+                <InternshipCard
+                  key={internship.listing_key || internship.id}
+                  internship={internship}
+                  onApply={handleApplyClick}
+                />
+              ))}
+            </div>
+            {totalPages > 1 && (
+              <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '12px', marginTop: '36px' }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={page <= 1}
+                  onClick={() => setPage(p => Math.max(1, p - 1))}
+                >
+                  ← Previous
+                </button>
+                <span style={{ fontSize: '0.875rem', color: 'var(--color-text-secondary)' }}>
+                  Page <strong>{page}</strong> of <strong>{totalPages}</strong>
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage(p => Math.min(totalPages, p + 1))}
+                >
+                  Next →
+                </button>
+              </div>
+            )}
+          </>
         )}
       </div>
 

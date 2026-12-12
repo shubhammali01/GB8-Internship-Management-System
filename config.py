@@ -31,8 +31,9 @@ class Config:
 
     # Project Root and Core Directories
     BASE_DIR = PROJECT_ROOT
-    DATA_DIR = os.environ.get('DATA_DIR', os.path.join(PROJECT_ROOT, 'data'))
-    STORAGE_DIR = os.environ.get('STORAGE_DIR', os.path.join(PROJECT_ROOT, 'storage'))
+    _IS_VERCEL = os.environ.get('VERCEL') == '1'
+    DATA_DIR = os.environ.get('DATA_DIR', '/tmp/gb8_data' if _IS_VERCEL else os.path.join(PROJECT_ROOT, 'data'))
+    STORAGE_DIR = os.environ.get('STORAGE_DIR', '/tmp/gb8_storage' if _IS_VERCEL else os.path.join(PROJECT_ROOT, 'storage'))
 
     # SQLite Database Location
     SQLITE_PATH = os.environ.get('SQLITE_PATH', os.path.join(DATA_DIR, 'gb8.db'))
@@ -40,12 +41,20 @@ class Config:
     # Unified DATABASE_URL (supports SQLite, PostgreSQL, MySQL)
     DATABASE_URL = os.environ.get('DATABASE_URL', '')
 
-    # MySQL Database Settings (fallback/alternative)
-    MYSQL_HOST = os.environ.get('MYSQL_HOST', 'localhost')
-    MYSQL_USER = os.environ.get('MYSQL_USER', 'root')
-    MYSQL_PASSWORD = os.environ.get('MYSQL_PASSWORD', '')
-    MYSQL_DB = os.environ.get('MYSQL_DB', 'internship_management')
-    MYSQL_PORT = int(os.environ.get('MYSQL_PORT', 3306))
+    # MySQL Database Settings (supports Railway MYSQL* and standard MYSQL_* env vars)
+    MYSQL_HOST = os.environ.get('MYSQLHOST') or os.environ.get('MYSQL_HOST', 'localhost')
+    MYSQL_USER = os.environ.get('MYSQLUSER') or os.environ.get('MYSQL_USER', 'root')
+    MYSQL_PASSWORD = os.environ.get('MYSQLPASSWORD') if 'MYSQLPASSWORD' in os.environ else os.environ.get('MYSQL_PASSWORD', '')
+    MYSQL_DB = os.environ.get('MYSQLDATABASE') or os.environ.get('MYSQL_DB', 'internship_management')
+    MYSQL_PORT = int(os.environ.get('MYSQLPORT') or os.environ.get('MYSQL_PORT', 3306))
+
+    # Frontend / CORS Origins (comma-separated in CORS_ORIGINS or single FRONTEND_URL)
+    FRONTEND_URL = os.environ.get('FRONTEND_URL', '').strip().rstrip('/')
+    CORS_ORIGINS = [
+        o.strip().rstrip('/')
+        for o in os.environ.get('CORS_ORIGINS', '').split(',')
+        if o.strip()
+    ]
 
     # Dedicated Managed Storage Structure
     UPLOAD_FOLDER = os.path.join(STORAGE_DIR, 'uploads')

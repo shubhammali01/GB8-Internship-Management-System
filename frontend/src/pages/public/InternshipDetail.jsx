@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
-import { useParams, Link, useNavigate } from 'react-router-dom';
-import { api } from '../../services/api';
+import { useParams, Link, useNavigate, useLocation } from 'react-router-dom';
+import { api, getUploadUrl } from '../../services/api';
 import Badge from '../../components/Badge';
 import Modal from '../../components/Modal';
 import Toast from '../../components/Toast';
@@ -10,6 +10,8 @@ import { useAuth } from '../../context/AuthContext';
 
 export default function InternshipDetail() {
   const { id } = useParams();
+  const location = useLocation();
+  const isExternalRoute = location.pathname.startsWith('/internships/external/');
   const [internship, setInternship] = useState(null);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -23,14 +25,16 @@ export default function InternshipDetail() {
   const fetchDetail = useCallback(async () => {
     try {
       setLoading(true);
-      const data = await api.getInternshipDetail(id);
+      const data = isExternalRoute
+        ? await api.getExternalInternshipDetail(id)
+        : await api.getInternshipDetail(id);
       setInternship(data.internship);
     } catch {
       setToast({ message: 'Internship not found or expired.', type: 'error' });
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, isExternalRoute]);
 
   useEffect(() => {
     fetchDetail();
@@ -95,7 +99,7 @@ export default function InternshipDetail() {
   }
 
   const companyLogo = internship.logo
-    ? `/api/uploads/logos/${internship.logo}`
+    ? getUploadUrl('logos', internship.logo)
     : `/companies/${(internship.company_name || 'technova').toLowerCase().split(' ')[0]}.svg`;
 
   const skillsList = (internship.skills || '')
@@ -142,6 +146,9 @@ export default function InternshipDetail() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '6px' }}>
                   <h1 className="heading-2" style={{ margin: 0 }}>{internship.title}</h1>
                   <Badge status={internship.status} />
+                  {internship.is_external && (
+                    <span className="badge badge-info">External Opportunity • {internship.source_platform}</span>
+                  )}
                 </div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '16px', color: 'var(--color-text-secondary)', fontSize: '0.9375rem', flexWrap: 'wrap' }}>
                   <span style={{ fontWeight: 600, color: 'var(--color-text)' }}>{internship.company_name}</span>
@@ -161,7 +168,16 @@ export default function InternshipDetail() {
 
             {/* Apply Button */}
             <div>
-              {user ? (
+              {internship.is_external ? (
+                <a
+                  href={internship.official_apply_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="btn btn-primary btn-lg"
+                >
+                  Apply on Official Source ↗
+                </a>
+              ) : user ? (
                 role === 'student' ? (
                   internship.has_applied ? (
                     <button type="button" disabled className="btn btn-secondary btn-lg" style={{ opacity: 0.8, gap: '6px' }}>
@@ -198,8 +214,26 @@ export default function InternshipDetail() {
             <div className="surface-card" style={{ padding: '32px', marginBottom: '32px' }}>
               <h3 className="heading-3" style={{ marginBottom: '16px' }}>Position Overview</h3>
               <p style={{ color: 'var(--color-text-secondary)', lineHeight: 1.7, whiteSpace: 'pre-line' }}>
-                {internship.description}
+                {internship.description || 'Verified listing from official portal.'}
               </p>
+
+              {internship.responsibilities && (
+                <div style={{ marginTop: '24px' }}>
+                  <h4 style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '10px' }}>Responsibilities</h4>
+                  <p style={{ color: 'var(--color-text-secondary)', lineHeight: 1.65, whiteSpace: 'pre-line' }}>
+                    {internship.responsibilities}
+                  </p>
+                </div>
+              )}
+
+              {internship.requirements && (
+                <div style={{ marginTop: '24px' }}>
+                  <h4 style={{ fontSize: '0.9375rem', fontWeight: 600, marginBottom: '10px' }}>Requirements &amp; Eligibility</h4>
+                  <p style={{ color: 'var(--color-text-secondary)', lineHeight: 1.65, whiteSpace: 'pre-line' }}>
+                    {internship.requirements}
+                  </p>
+                </div>
+              )}
 
               {skillsList.length > 0 && (
                 <div style={{ marginTop: '28px' }}>
@@ -219,9 +253,21 @@ export default function InternshipDetail() {
             <div className="surface-card" style={{ padding: '32px' }}>
               <h3 className="heading-3" style={{ marginBottom: '16px' }}>About {internship.company_name}</h3>
               <p style={{ color: 'var(--color-text-secondary)', lineHeight: 1.6, marginBottom: '16px' }}>
-                {internship.company_desc || `${internship.company_name} is an active industry partner offering hands-on technical internships on GB8 IMS.`}
+                {internship.is_external
+                  ? `This opportunity is published by ${internship.company_name} on ${internship.source_platform}. Applications are submitted directly on the official source portal.`
+                  : (internship.company_desc || `${internship.company_name} is an active industry partner offering hands-on technical internships on GB8 IMS.`)}
               </p>
-              {internship.website && (
+              {internship.is_external && internship.source_url ? (
+                <a
+                  href={internship.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: 'var(--color-accent)', fontWeight: 600, fontSize: '0.875rem', display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                >
+                  <span>View Official {internship.source_platform} Listing</span>
+                  <Icon name="external-link" size={14} />
+                </a>
+              ) : internship.website && (
                 <a
                   href={internship.website}
                   target="_blank"
@@ -251,12 +297,32 @@ export default function InternshipDetail() {
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border-subtle)', paddingBottom: '10px' }}>
                   <span style={{ color: 'var(--color-text-secondary)' }}>Openings</span>
-                  <span style={{ fontWeight: 600 }}>{internship.openings || 1} Positions</span>
+                  <span style={{ fontWeight: 600 }}>{internship.openings != null ? `${internship.openings} Positions` : 'Unspecified'}</span>
                 </div>
+                {internship.work_mode && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border-subtle)', paddingBottom: '10px' }}>
+                    <span style={{ color: 'var(--color-text-secondary)' }}>Work Mode</span>
+                    <span style={{ fontWeight: 600 }}>{internship.work_mode}</span>
+                  </div>
+                )}
+                {internship.weekly_hours && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border-subtle)', paddingBottom: '10px' }}>
+                    <span style={{ color: 'var(--color-text-secondary)' }}>Weekly Hours</span>
+                    <span style={{ fontWeight: 600 }}>{internship.weekly_hours} hrs/week</span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border-subtle)', paddingBottom: '10px' }}>
-                  <span style={{ color: 'var(--color-text-secondary)' }}>Industry</span>
-                  <span style={{ fontWeight: 600 }}>{internship.industry || 'Technology'}</span>
+                  <span style={{ color: 'var(--color-text-secondary)' }}>{internship.is_external ? 'Source' : 'Industry'}</span>
+                  <span style={{ fontWeight: 600 }}>{internship.is_external ? internship.source_platform : (internship.industry || 'Technology')}</span>
                 </div>
+                {internship.is_external && internship.source_verified_at && (
+                  <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border-subtle)', paddingBottom: '10px' }}>
+                    <span style={{ color: 'var(--color-text-secondary)' }}>Last Verified</span>
+                    <span style={{ fontWeight: 600, color: 'var(--color-success)' }}>
+                      {new Date(internship.source_verified_at).toLocaleDateString()}
+                    </span>
+                  </div>
+                )}
                 <div style={{ display: 'flex', justifyContent: 'space-between', borderBottom: '1px solid var(--color-border-subtle)', paddingBottom: '10px' }}>
                   <span style={{ color: 'var(--color-text-secondary)' }}>Deadline</span>
                   <span style={{ fontWeight: 600, color: 'var(--color-danger)' }}>

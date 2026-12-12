@@ -2,6 +2,8 @@ import os
 import sys
 import datetime
 import secrets
+import threading
+import time
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, '..'))
@@ -33,18 +35,38 @@ def create_app():
     app = Flask(__name__)
     app.config.from_object(Config)
 
-    # Session & Cookie Security
+    # Session & Cookie Security (Cross-origin HTTPS requires SameSite=None + Secure)
+    is_production = bool(
+        os.environ.get('RAILWAY_ENVIRONMENT')
+        or os.environ.get('VERCEL') == '1'
+        or os.environ.get('FLASK_ENV') == 'production'
+    )
     app.config['SESSION_COOKIE_HTTPONLY'] = True
-    app.config['SESSION_COOKIE_SAMESITE'] = 'Lax'
+    app.config['SESSION_COOKIE_SAMESITE'] = 'None' if is_production else 'Lax'
+    app.config['SESSION_COOKIE_SECURE'] = is_production
     app.config['PERMANENT_SESSION_LIFETIME'] = datetime.timedelta(days=7)
 
     # Enable Cross-Origin Resource Sharing with credentials for React SPA
-    CORS(app, supports_credentials=True, origins=[
+    cors_origins = [
         "http://localhost:5173",
         "http://127.0.0.1:5173",
         "http://localhost:3000",
         "http://127.0.0.1:3000"
-    ])
+    ]
+    if Config.FRONTEND_URL:
+        cors_origins.append(Config.FRONTEND_URL)
+    for origin in Config.CORS_ORIGINS:
+        if origin not in cors_origins:
+            cors_origins.append(origin)
+    vercel_url = os.environ.get('VERCEL_URL')
+    if vercel_url:
+        cors_origins.append(f"https://{vercel_url}")
+    CORS(
+        app,
+        supports_credentials=True,
+        origins=cors_origins,
+        allow_headers=['Content-Type', 'X-CSRF-Token']
+    )
 
     # Ensure centralized data and storage folders exist
     os.makedirs(Config.DATA_DIR, exist_ok=True)
@@ -85,7 +107,13 @@ def create_app():
     def sync_csrf_cookie(response):
         token = session.get('csrf_token')
         if token and request.cookies.get('csrf_token') != token:
-            response.set_cookie('csrf_token', token, httponly=False, samesite='Lax')
+            response.set_cookie(
+                'csrf_token',
+                token,
+                httponly=False,
+                samesite='None' if is_production else 'Lax',
+                secure=is_production
+            )
         return response
 
     # Register Blueprints
@@ -123,6 +151,34 @@ def create_app():
             return jsonify({
                 'status': 'unhealthy',
                 'database': 'disconnected',
+                'timestamp': datetime.datetime.now(datetime.timezone.utc).isoformat()
+            }), 503
+
+    @app.route('/api/health/db', methods=['GET'])
+    def db_health_check():
+        try:
+            db_conn = get_db()
+            engine = detect_engine()
+            if engine == 'sqlite':
+                cur = db_conn.cursor()
+                cur.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table';")
+                table_count = cur.fetchone()[0]
+            else:
+                with db_conn.cursor() as cur:
+                    cur.execute("SELECT COUNT(*) AS c FROM information_schema.tables WHERE table_schema = DATABASE();")
+                    row = cur.fetchone()
+                    table_count = row['c'] if isinstance(row, dict) else row[0]
+
+            return jsonify({
+                'status': 'connected',
+                'engine': engine,
+                'tables_count': table_count,
+                'timestamp': datetime.datetime.now(datetime.timezone.utc).isoformat()
+            }), 200
+        except Exception as e:
+            app.logger.error(f"DB health check failure: {e}")
+            return jsonify({
+                'status': 'disconnected',
                 'timestamp': datetime.datetime.now(datetime.timezone.utc).isoformat()
             }), 503
 
@@ -167,6 +223,24 @@ def create_app():
     @app.errorhandler(500)
     def server_error(e):
         return jsonify({'error': 'Internal Server Error', 'message': 'An unexpected database or server error occurred.'}), 500
+
+    # Optional scheduled background sync for hosted deployments (ENABLE_BACKGROUND_SYNC=1)
+    if os.environ.get('ENABLE_BACKGROUND_SYNC', '0').lower() in ('1', 'true', 'yes') and not app.config.get('TESTING'):
+        interval_hours = max(1, int(os.environ.get('SYNC_INTERVAL_HOURS', 6)))
+        json_path = os.path.join(Config.BASE_DIR, 'backend', 'database', 'swayam_plus_curated.json')
+
+        def _bg_sync_loop():
+            from backend.services.external_importer import sync_all_external_listings
+            while True:
+                time.sleep(interval_hours * 3600)
+                with app.app_context():
+                    try:
+                        sync_all_external_listings(json_path, cooldown_seconds=0)
+                    except Exception as exc:
+                        app.logger.error(f"Background external sync failed: {exc}")
+
+        sync_thread = threading.Thread(target=_bg_sync_loop, daemon=True, name='gb8-external-sync')
+        sync_thread.start()
 
     return app
 
